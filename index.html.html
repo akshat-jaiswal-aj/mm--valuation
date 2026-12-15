@@ -1,0 +1,196 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>M&M valuation dashboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Interactive equity valuation dashboard for Mahindra & Mahindra. Move WACC and terminal growth sliders to recompute the DCF live, compare against Indian auto peers on P/E and EV/EBITDA, see a football-field chart, sensitivity heatmap, history and forecast. Looks like a Power BI style analyst dashboard.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: sticky control strip, KPI row, then a 12-col grid of chart panels. Ink-blue base, amber as the single accent. */
+:root{--bg:#EEF1F6;--panel:#FFFFFF;--ink:#141C2E;--mute:#5B6579;--line:#DAE0EA;--blue:#2F5D9B;--amber:#D9962B;--good:#1F8A5B;--bad:#C2413B;--grid:#E4E9F1;--soft:#DCE6F5;
+--head:'Space Grotesk','Inter',system-ui,sans-serif;--body:'Inter',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0D1320;--panel:#151D2F;--ink:#E8EDF7;--mute:#9AA6BC;--line:#26324A;--blue:#6C9BE0;--amber:#EBAE48;--good:#46C08A;--bad:#EE7B73;--grid:#222D44;--soft:#24324D;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0D1320;--panel:#151D2F;--ink:#E8EDF7;--mute:#9AA6BC;--line:#26324A;--blue:#6C9BE0;--amber:#EBAE48;--good:#46C08A;--bad:#EE7B73;--grid:#222D44;--soft:#24324D;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--head);margin:0;font-weight:700}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+h1{font-size:28px;letter-spacing:-.01em}
+.sub{color:var(--mute);margin-top:4px}
+.pill{font-family:var(--head);font-weight:700;font-size:15px;padding:8px 18px;border-radius:6px;letter-spacing:.06em}
+.pill.hold{background:var(--amber);color:#1B1405}.pill.buy{background:var(--good);color:#06150E}.pill.sell{background:var(--bad);color:#1A0705}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px;min-width:0}
+.panel h2{font-size:15px;margin-bottom:2px}
+.panel .note{color:var(--mute);font-size:12.5px;margin-bottom:12px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px 32px;align-items:end}
+.ctl label{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.ctl output{font-family:var(--head);color:var(--blue)}
+input[type=range]{width:100%;accent-color:var(--amber)}
+button.reset{justify-self:start;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+button.reset:hover,.seg button:hover{border-color:var(--blue)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.kpi .l{color:var(--mute);font-size:12.5px}
+.kpi .v{font-family:var(--head);font-size:28px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi .d{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.up{color:var(--good)}.dn{color:var(--bad)}.mu{color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.s7{grid-column:span 7}.s5{grid-column:span 5}.s6{grid-column:span 6}
+@media (max-width:900px){.s7,.s5,.s6{grid-column:span 12}}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:10px}
+.seg button{background:transparent;border:0;color:var(--mute);padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff}
+.chart{position:relative;height:280px}
+.ff{display:flex;flex-direction:column;gap:6px;position:relative}
+.ffrow{display:grid;grid-template-columns:128px 1fr 150px;align-items:center;gap:10px;height:34px}
+.ffrow .n{font-size:13px}.ffrow .t{font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+.track{position:relative;height:100%}
+.mark{position:absolute;top:7px;height:20px;border-radius:3px;min-width:6px}
+.vline{position:absolute;top:0;bottom:0;width:2px}
+.band{position:absolute;top:0;bottom:0;background:var(--soft);opacity:.6}
+.axis{display:grid;grid-template-columns:128px 1fr 150px;gap:10px;font-size:12px;color:var(--mute)}
+.axis div:nth-child(2){position:relative;height:18px}.axis span{position:absolute;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px;border-radius:2px}
+.tablewrap{overflow-x:auto}
+table.heat{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
+table.heat th{font-weight:600;color:var(--mute);padding:6px 8px;text-align:right}
+table.heat td{padding:10px 8px;text-align:right;border:2px solid var(--panel)}
+table.heat td.cur{outline:2px solid var(--ink);outline-offset:-2px;font-weight:700}
+.insight{border-left:3px solid var(--amber);padding:2px 0 2px 12px;margin-top:12px;color:var(--ink)}
+footer{color:var(--mute);font-size:12.5px;line-height:1.5;padding-bottom:8px}
+</style>
+<div class="wrap">
+<header>
+<div><h1>Mahindra &amp; Mahindra: is Rs 3,385 a fair price?</h1>
+<p class="sub">Standalone DCF against 8 listed auto peers. Prices as of 4 Dec 2026. Move the sliders and every number recomputes.</p></div>
+<div id="verdict" class="pill hold">HOLD</div>
+</header>
+
+<section class="panel controls" aria-label="DCF controls">
+<div class="ctl"><label for="wacc">Discount rate (WACC) <output id="waccO"></output></label><input id="wacc" type="range" min="10" max="16" step="0.05"></div>
+<div class="ctl"><label for="g">Terminal growth <output id="gO"></output></label><input id="g" type="range" min="3" max="7" step="0.1"></div>
+<div class="ctl"><label for="band">Hold band, plus or minus <output id="bandO"></output></label><input id="band" type="range" min="5" max="20" step="1"></div>
+<button class="reset" id="reset" type="button">Reset to my base case</button>
+</section>
+
+<section class="kpis" aria-label="Key figures">
+<div class="kpi"><div class="l">Market price</div><div class="v">Rs 3,385</div><div class="d mu">Screener.in, 4 Dec 2026</div></div>
+<div class="kpi"><div class="l">DCF value per share</div><div class="v" id="kDcf"></div><div class="d" id="kDcfD"></div></div>
+<div class="kpi"><div class="l">Peer-implied value</div><div class="v">Rs 3,982</div><div class="d up">+18% vs price</div></div>
+<div class="kpi"><div class="l">Blended value</div><div class="v" id="kBl"></div><div class="d" id="kBlD"></div></div>
+<div class="kpi"><div class="l">Hold range</div><div class="v" id="kRange" style="font-size:22px;padding:5px 0"></div><div class="d mu" id="kRangeD"></div></div>
+</section>
+
+<div class="grid">
+<section class="panel s7"><h2>Valuation football field</h2><p class="note">Each bar is one method, on one scale in Rs per share.</p>
+<div class="ff" id="ff"></div>
+<div class="legend"><span><i style="background:var(--blue)"></i>DCF</span><span><i style="background:var(--amber)"></i>Peer multiples</span><span><i style="background:var(--ink)"></i>Blended</span><span><i style="background:var(--soft)"></i>Hold range</span><span><i style="background:var(--ink);width:2px;height:12px"></i>Price</span></div></section>
+<section class="panel s5"><h2>DCF value per share, Rs</h2><p class="note">Terminal growth across, WACC down. Outline marks the cell nearest your sliders.</p>
+<div class="tablewrap"><table class="heat" id="heat"></table></div>
+<p class="insight" id="heatNote"></p></section>
+
+<section class="panel s6"><h2>M&amp;M against listed auto peers</h2><p class="note">Published trailing multiples (ICICI Direct). Amber is M&amp;M.</p>
+<div class="seg" id="peerSeg"><button aria-pressed="true" data-k="pe">P/E</button><button aria-pressed="false" data-k="ev">EV/EBITDA</button><button aria-pressed="false" data-k="cap">Market cap</button></div>
+<div class="chart"><canvas id="cPeers" role="img" aria-label="Peer multiples bar chart"></canvas></div>
+<p class="insight" id="peerNote"></p></section>
+<section class="panel s6"><h2>Where M&amp;M came from</h2><p class="note">Standalone results, year to 31 March.</p>
+<div class="seg" id="histSeg"><button aria-pressed="true" data-k="rev">Revenue</button><button aria-pressed="false" data-k="eps">EPS</button><button aria-pressed="false" data-k="margin">EBITDA margin</button></div>
+<div class="chart"><canvas id="cHist" role="img" aria-label="Historical results chart"></canvas></div>
+<p class="insight" id="histNote"></p></section>
+
+<section class="panel s6"><h2>Forecast free cash flow</h2><p class="note">FY27E to FY36E, Rs crore. Bars are undiscounted; line is present value at your WACC.</p>
+<div class="chart"><canvas id="cFc" role="img" aria-label="Forecast free cash flow chart"></canvas></div></section>
+<section class="panel s6"><h2>Where the DCF value comes from</h2><p class="note">Rs per share at your sliders.</p>
+<div class="chart"><canvas id="cBr" role="img" aria-label="Value composition chart"></canvas></div>
+<p class="insight" id="brNote"></p></section>
+</div>
+
+<footer>Sources: Screener.in standalone financials and price; ICICI Direct peer multiples (undated trailing); Trading Economics for the 7.30% 10-year G-Sec. Beta 1.0, equity risk premium 6.0%, forecasts and the Hold band are my assumptions. Subsidiaries are valued at book value, which probably understates the DCF. Student research by Akshat Jaiswal. Not investment advice.</footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const D={"wacc": 0.1327197996475167, "fcff": [13399.3302, 15207.855588000004, 17280.89451144, 19449.850060620007, 21681.635278343045, 24024.375477185116, 26486.34117317327, 29053.584687471815, 31455.199346266534, 33531.41725862065], "comps": [["Mahindra & Mahindra (subject)", 420685.8, 19.62, 4.3, 2.64, 13.95, 0.94], ["Maruti Suzuki India", 424946.52, 31.59, 3.9, 2.31, 22.22, 1.04], ["Tata Motors Passenger Vehicles", 95630.26, null, 0.91, 0.43, 7.34, 1.16], ["Hyundai Motor India", 157153.57, 34.35, 7.7, 2.08, 17.43, 1.09], ["Bajaj Auto", 275628.25, 21.51, 7.53, 4.69, 21.63, 1.52], ["Eicher Motors", 222524.96, 37.23, 8.57, 9.51, 41.78, 1.01], ["Hero MotoCorp", 108087.38, 17.93, 4.63, 2.29, 16.42, 3.42], ["TVS Motor Company", 208762.78, 52.35, 18.32, 4.21, 27.27, 0.27], ["Ashok Leyland", 87226.74, 22.95, 6.61, 2.45, 13.77, 2.36]], "yrs": ["FY19", "FY20", "FY21", "FY22", "FY23", "FY24", "FY25", "FY26"], "hist": {"rev": [53614, 45488, 44630, 57787, 86645, 101336, 118625, 147765], "ebitda": [6640, 5798, 6957, 7027, 12064, 15130, 18416, 22495], "np": [4796, 1331, 984, 4870, 6549, 10642, 11855, 15639], "eps": [38.58, 10.7, 7.92, 39.17, 52.66, 85.58, 95.33, 125.76], "margin": [0.12384824859178573, 0.1274621878297573, 0.15588169392785123, 0.1216017443369616, 0.13923480870217556, 0.1493052814399621, 0.15524552160168598, 0.15223496768517578]}, "rev": [147765, 168452.1, 188666.352, 209419.65072000003, 230361.61579200006, 251094.16121328008, 272437.1649164089, 294232.1381097216, 316299.5484679507, 338440.5168607073, 360439.15045665327], "ebitda": [22495, 25773.1713, 29054.618208000004, 32460.045861600003, 35936.41206355201, 39421.78331048497, 43045.072056792604, 46782.90995944574, 50607.927754872115, 54150.482697713174, 57670.26407306452]};
+const PRICE=3385,DEBT=1653,INV=42032,SH=120.2,PEER=(3990.9014+3972.7584)/2;
+const BASE={w:D.wacc*100,g:5,b:10};
+const st={...BASE,peer:'pe',hist:'rev'};
+const dcf=(w,g)=>{let pv=0;D.fcff.forEach((f,i)=>pv+=f/Math.pow(1+w,i+1));const tv=D.fcff[9]*(1+g)/(w-g)/Math.pow(1+w,10);return{pv:pv/SH,tv:tv/SH,v:(pv+tv-DEBT+INV)/SH}};
+const fmt=n=>'Rs '+Math.round(n).toLocaleString('en-IN');
+const pct=n=>(n>=0?'+':'')+(n*100).toFixed(0)+'%';
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id);
+function cls(el,x){el.className='d '+(x>=0?'up':'dn')}
+function render(){
+ const w=st.w/100,g=st.g/100,r=dcf(w,g),v=r.v,bl=(v+PEER)/2,lo=bl*(1-st.b/100),hi=bl*(1+st.b/100);
+ $('waccO').textContent=st.w.toFixed(2)+'%';$('gO').textContent=st.g.toFixed(1)+'%';$('bandO').textContent=st.b+'%';
+ $('kDcf').textContent=fmt(v);$('kDcfD').textContent=pct(v/PRICE-1)+' vs price';cls($('kDcfD'),v/PRICE-1);
+ $('kBl').textContent=fmt(bl);$('kBlD').textContent='Price is '+pct(PRICE/bl-1)+' vs blended';cls($('kBlD'),bl/PRICE-1);
+ $('kRange').textContent=fmt(lo)+' to '+fmt(hi).replace('Rs ','');$('kRangeD').textContent='Blended value +/- '+st.b+'%';
+ const ve=$('verdict'),k=PRICE<lo?'buy':PRICE>hi?'sell':'hold';ve.className='pill '+k;ve.textContent=k.toUpperCase();
+ ff(v,bl,lo,hi);heat(w,g);charts(w,r);
+}
+function ff(v,bl,lo,hi){
+ const A=1500,B=4500,x=n=>((n-A)/(B-A)*100).toFixed(2)+'%';
+ const rows=[['DCF, your sliders',v,v,'var(--blue)'],['DCF, full grid',1808,3290,'var(--blue)'],['Peers: EV/EBITDA',3991,3991,'var(--amber)'],['Peers: P/E',3973,3973,'var(--amber)'],['Blended value',bl,bl,'var(--ink)']];
+ let h='';
+ rows.forEach(r=>{const l=Math.min(r[1],r[2]),w=Math.max(r[2]-r[1],0);
+  h+=`<div class="ffrow"><div class="n">${r[0]}</div><div class="track"><div class="band" style="left:${x(lo)};width:${((hi-lo)/(B-A)*100).toFixed(2)}%"></div><div class="vline" style="left:${x(PRICE)};background:var(--ink)"></div><div class="mark" style="left:${x(l)};width:${(w/(B-A)*100).toFixed(2)}%;background:${r[3]}"></div></div><div class="t">${r[1]===r[2]?fmt(r[1]):fmt(r[1])+' to '+fmt(r[2]).replace('Rs ','')}</div></div>`});
+ h+=`<div class="axis"><div></div><div><span style="left:0;transform:translateX(-50%)">Rs 1,500</span><span style="left:50%;transform:translateX(-50%)">Rs 3,000</span><span style="left:100%;transform:translateX(-50%)">Rs 4,500</span></div><div></div></div>`;
+ $('ff').innerHTML=h;
+}
+function heat(w,g){
+ const gs=[.04,.045,.05,.055,.06],ds=[-2,-1,0,1,2],bw=BASE.w/100;
+ let best=[0,0,1e9];
+ ds.forEach((d,i)=>gs.forEach((gg,j)=>{const dist=Math.abs(bw+d/100-w)*100+Math.abs(gg-g)*100;if(dist<best[2])best=[i,j,dist]}));
+ let h='<tr><th>WACC \\ g</th>'+gs.map(x=>`<th>${(x*100).toFixed(1)}%</th>`).join('')+'</tr>';
+ ds.forEach((d,i)=>{h+=`<tr><th>${((bw+d/100)*100).toFixed(1)}%</th>`;gs.forEach((gg,j)=>{const v=dcf(bw+d/100,gg).v,t=Math.max(0,Math.min(1,v/PRICE));
+  const c=v>=PRICE?`color-mix(in srgb,var(--good) 55%,var(--panel))`:`color-mix(in srgb,var(--bad) ${Math.round((1-t)*70+8)}%,var(--panel))`;
+  h+=`<td class="${i===best[0]&&j===best[1]?'cur':''}" style="background:${c}">${Math.round(v).toLocaleString('en-IN')}</td>`});h+='</tr>'});
+ $('heat').innerHTML=h;
+ const mx=dcf(bw-.02,.06).v;
+ $('heatNote').textContent='Red cells sit below the Rs 3,385 price. The best corner is '+fmt(mx)+', still '+Math.round((1-mx/PRICE)*100)+'% under it.';
+}
+let ch={};
+function mk(id,cfg){if(ch[id])ch[id].destroy();ch[id]=new Chart($(id),cfg)}
+function base(){const t=css('--mute'),gr=css('--grid');return{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{}},scales:{x:{ticks:{color:t},grid:{display:false},border:{color:gr}},y:{ticks:{color:t},grid:{color:gr},border:{display:false}}}}}
+function charts(w,r){
+ const bl=css('--blue'),am=css('--amber'),mu=css('--mute');
+ // peers
+ const P=D.comps.map(c=>({n:c[0].replace(' (subject)','').replace('Mahindra & Mahindra','M&M').replace('Tata Motors Passenger Vehicles','Tata Motors PV').replace(' India','').replace(' Company','').replace(' Suzuki',''),pe:c[2],ev:c[5],cap:c[1]/1000,s:c[0].includes('subject')}));
+ const key=st.peer,rowsP=P.filter(p=>p[key]!=null).sort((a,b)=>b[key]-a[key]);
+ const med=a=>{a=a.slice().sort((x,y)=>x-y);const m=a.length/2;return a.length%2?a[(a.length-1)/2]:(a[m-1]+a[m])/2};
+ const peersOnly=rowsP.filter(p=>!p.s).map(p=>p[key]),md=med(peersOnly);
+ const lab={pe:'P/E (x)',ev:'EV/EBITDA (x)',cap:'Market cap (Rs thousand crore)'}[key];
+ const o=base();o.indexAxis='y';o.scales.x.grid={color:css('--grid')};o.scales.y.grid={display:false};o.scales.x.title={display:true,text:lab,color:mu};
+ mk('cPeers',{type:'bar',data:{labels:rowsP.map(p=>p.n),datasets:[{data:rowsP.map(p=>p[key]),backgroundColor:rowsP.map(p=>p.s?am:bl),borderRadius:3}]},options:o});
+ const mm=P[0][key];
+ $('peerNote').textContent=key==='cap'?'M&M is the second largest by market value in this set.':`Peer median ${md.toFixed(1)}x against M&M at ${mm.toFixed(1)}x, a ${Math.round((1-mm/md)*100)}% published discount.`+(key==='pe'?' On standalone EPS (Rs 125.76) M&M is 26.9x, so the like-for-like discount is 15%.':'');
+ // history
+ const hk=st.hist,H=D.hist,hv=hk==='margin'?H.margin.map(x=>x*100):hk==='rev'?H.rev.map(x=>x/1000):H.eps;
+ const ho=base();ho.scales.y.title={display:true,text:{rev:'Revenue, Rs thousand crore',eps:'EPS, Rs',margin:'EBITDA margin, %'}[hk],color:mu};
+ if(hk==='margin')ho.scales.y.min=0;
+ mk('cHist',{type:'bar',data:{labels:D.yrs,datasets:[{data:hv,backgroundColor:hv.map((_,i)=>i===7?am:bl),borderRadius:3}]},options:ho});
+ $('histNote').textContent={rev:'Revenue grew from Rs 53.6k crore to Rs 147.8k crore, a 15.6% compound rate.',eps:'EPS rose 3.3x, from Rs 38.58 to Rs 125.76, after the FY20 and FY21 dip.',margin:'Margin has stayed between 12% and 16%. FY26 was 15.2%, just under the FY21 high of 15.6%.'}[hk];
+ // forecast
+ const yrs=D.fcff.map((_,i)=>'FY'+(27+i)+'E'),pvs=D.fcff.map((f,i)=>f/Math.pow(1+w,i+1));
+ const fo=base();fo.plugins.legend={display:true,labels:{color:mu,boxWidth:10}};
+ mk('cFc',{type:'bar',data:{labels:yrs,datasets:[{type:'bar',label:'FCFF',data:D.fcff,backgroundColor:bl,borderRadius:3},{type:'line',label:'Present value',data:pvs,borderColor:am,backgroundColor:am,pointRadius:3,tension:.25}]},options:fo});
+ // bridge
+ const bo=base();bo.indexAxis='y';bo.scales.x.stacked=true;bo.scales.y.stacked=true;bo.scales.y.grid={display:false};bo.plugins.legend={display:true,labels:{color:mu,boxWidth:10}};bo.scales.x.grid={color:css('--grid')};
+ const inv=INV/SH-DEBT/SH;
+ mk('cBr',{type:'bar',data:{labels:['DCF value'],datasets:[{label:'FY27E to FY36E cash flows',data:[r.pv],backgroundColor:bl},{label:'Terminal value',data:[r.tv],backgroundColor:css('--ink')},{label:'Investments at book, net of debt',data:[inv],backgroundColor:am}]},options:bo});
+ $('brNote').textContent='Terminal value is '+Math.round(r.tv/(r.pv+r.tv)*100)+'% of enterprise value, so the answer leans on WACC and growth. Investments are only at book value.';
+}
+function bind(id,key){$(id).addEventListener('input',e=>{st[key]=+e.target.value;render()})}
+$('wacc').value=BASE.w;$('g').value=BASE.g;$('band').value=BASE.b;
+bind('wacc','w');bind('g','g');bind('band','b');
+$('reset').onclick=()=>{Object.assign(st,BASE);$('wacc').value=BASE.w;$('g').value=BASE.g;$('band').value=BASE.b;render()};
+function seg(id,key){const el=$(id);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st[key]=b.dataset.k;el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()})}
+seg('peerSeg','peer');seg('histSeg','hist');
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',render);
+new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+render();
+</script>
+
+</body></html>
